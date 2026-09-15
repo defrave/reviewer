@@ -1,8 +1,8 @@
 // Gizmo Exam Reviewer - Gemini semantic answer judge for Vercel
 // Server-only: keep GEMINI_API_KEY in Vercel Environment Variables.
 
-const MODEL = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
-const REQUEST_TIMEOUT_MS = 9000;
+const MODEL = process.env.GEMINI_MODEL || 'gemini-3.1-flash-lite';
+const REQUEST_TIMEOUT_MS = 2500;
 const GEMINI_API_BASE = 'https://generativelanguage.googleapis.com/v1beta/models';
 
 const evaluationSchema = {
@@ -32,26 +32,12 @@ function clamp01(value) {
 }
 
 function buildPrompt({ question, referenceAnswer, studentAnswer, subject }) {
-  return `You are the semantic answer judge for a school exam reviewer.
-
-Your job is NOT to compare strings. Judge whether the student's answer communicates the same essential concept as the reference answer for the exact question.
-
-Rules:
-- Accept concise answers, paraphrases, synonyms, reordered wording, abbreviations, and simple grammatical differences when the meaning is correct.
-- Do not require the student to copy the reference answer.
-- Do not mark an answer wrong merely because it is shorter than the reference.
-- For math, accept an equivalent form when it preserves the same mathematical meaning or operation.
-- For procedures, accept a different wording if it performs the same required operation.
-- Mark incorrect only when an essential concept, operation, relationship, condition, or value is wrong or materially missing.
-- If the answer is plausibly correct but the available information is insufficient to decide, use uncertain.
-- Do not invent facts outside the supplied question/reference/student answer.
-- Be especially careful about negation and reversed relationships.
-- Return only the requested JSON object.
-
-Subject: ${subject || '(not specified)'}
+  return `You are a fast semantic answer checker for a school reviewer. Decide whether the student's answer gives the same essential answer as the reference for the exact question.
+Accept concise paraphrases, synonyms, abbreviations, equivalent math notation, and correct key steps. Reject reversed relationships, wrong variables/operations, or materially wrong/missing essential concepts. Do not require the reference wording. Use only the supplied text.
+Subject: ${subject || ''}
 Question: ${question}
-Reference answer: ${referenceAnswer}
-Student answer: ${studentAnswer}`;
+Reference: ${referenceAnswer}
+Student: ${studentAnswer}`;
 }
 
 async function callGemini({ question, referenceAnswer, studentAnswer, subject }) {
@@ -83,7 +69,7 @@ async function callGemini({ question, referenceAnswer, studentAnswer, subject })
           temperature: 0.1,
           responseMimeType: 'application/json',
           responseSchema: evaluationSchema,
-          maxOutputTokens: 300
+          maxOutputTokens: 160
         }
       })
     });
