@@ -2,6 +2,7 @@
 // Server-only: keep GEMINI_API_KEY in Vercel Environment Variables.
 
 const MODEL = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
+const REQUEST_TIMEOUT_MS = 9000;
 const GEMINI_API_BASE = 'https://generativelanguage.googleapis.com/v1beta/models';
 
 const evaluationSchema = {
@@ -60,27 +61,40 @@ async function callGemini({ question, referenceAnswer, studentAnswer, subject })
   }
 
   const url = `${GEMINI_API_BASE}/${encodeURIComponent(MODEL)}:generateContent`;
-  const response = await fetch(url, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'x-goog-api-key': apiKey
-    },
-    body: JSON.stringify({
-      contents: [
-        {
-          role: 'user',
-          parts: [{ text: buildPrompt({ question, referenceAnswer, studentAnswer, subject }) }]
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  let response;
+  try {
+    response = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-goog-api-key': apiKey
+      },
+      signal: controller.signal,
+      body: JSON.stringify({
+        contents: [
+          {
+            role: 'user',
+            parts: [{ text: buildPrompt({ question, referenceAnswer, studentAnswer, subject }) }]
+          }
+        ],
+        generationConfig: {
+          temperature: 0.1,
+          responseMimeType: 'application/json',
+          responseSchema: evaluationSchema,
+          maxOutputTokens: 300
         }
-      ],
-      generationConfig: {
-        temperature: 0.1,
-        responseMimeType: 'application/json',
-        responseSchema: evaluationSchema,
-        maxOutputTokens: 500
-      }
-    })
-  });
+      })
+    });
+  } catch (error) {
+    if (error?.name === 'AbortError') {
+      throw new Error('Gemini request timed out after 9 seconds.');
+    }
+    throw error;
+  } finally {
+    clearTimeout(timeout);
+  }
 
   const data = await response.json().catch(() => ({}));
 
